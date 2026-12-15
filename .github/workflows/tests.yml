@@ -1,0 +1,40 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  pytest:
+    # Python 3.9, as in the course lab: setup-python has no 3.9 build for Ubuntu 26.04.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: pytest
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t pictures .
+      - name: Run it and call the API
+        run: |
+          docker run -d --name pictures -p 3000:3000 pictures
+          for i in $(seq 1 30); do curl -fs localhost:3000/health && break; sleep 1; done
+          echo
+          curl -fs localhost:3000/health | grep -q '"OK"'
+          curl -fs localhost:3000/count | grep -q '"length":10'
+          curl -fs localhost:3000/picture/1 | grep -q '"event_city":"Washington"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:3000/picture/999)" = 404
+      - name: Container log
+        if: always()
+        run: docker logs pictures
